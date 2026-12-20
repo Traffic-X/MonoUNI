@@ -83,7 +83,7 @@ pip install torch==1.5.0 torchvision==0.6.0 numpy==1.23.5 numba==0.58.1 scikit-i
 - [ ] KITTI dataset
 
 ## Weight
-Download the checkpoint (Rope3D) from [**here**](https://pan.baidu.com/s/13H8CJzwuDISGR4q6MRg3sg?pwd=g86j)
+Download the [retrained Rope3D checkpoint (epoch 150)](https://huggingface.co/JiaJinrang/MonoUNI/resolve/main/monouni_rope3d_retrained_epoch_150.pth) from [Hugging Face](https://huggingface.co/JiaJinrang/MonoUNI).
 
 ## citation
 If you find MonoUNI useful in your research, please consider giving a star ⭐ and citing:
