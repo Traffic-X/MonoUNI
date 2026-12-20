@@ -83,7 +83,29 @@ pip install torch==1.5.0 torchvision==0.6.0 numpy==1.23.5 numba==0.58.1 scikit-i
 - [ ] KITTI dataset
 
 ## Weight
+~~Download the checkpoint (Rope3D) from [**here**](https://pan.baidu.com/s/13H8CJzwuDISGR4q6MRg3sg?pwd=g86j)~~ (link expired)
+
 Download the [retrained Rope3D checkpoint (epoch 150)](https://huggingface.co/JiaJinrang/MonoUNI/resolve/main/monouni_rope3d_retrained_epoch_150.pth) from [Hugging Face](https://huggingface.co/JiaJinrang/MonoUNI).
+
+### Rope3D validation results
+
+We evaluated the released checkpoint on all 13,503 validation images and compared it with Tables 2 and 4 of the [paper](https://openreview.net/pdf?id=v2oGdhbKxi).
+
+| Class | Metric | Paper | Retrained |
+| --- | --- | ---: | ---: |
+| Car | AP3D (R40) | 92.45 | **93.02** |
+| Car | RopeScore | 92.63 | **93.07** |
+| Big Vehicle | AP3D (R40) | 76.30 | **76.68** |
+| Big Vehicle | RopeScore | 79.20 | **79.46** |
+
+### Experimental setup
+
+We used the training hyperparameters in [lib/config.yaml](lib/config.yaml) unchanged. Only file and directory paths changed in the configuration.
+
+- **Data and model** — Rope3D homologous split (31,506 training images), four classes, ImageNet-pretrained DLA-34 and 960 × 512 inputs.
+- **Training** — 150 epochs on 4 A100 GPUs with 8 images per GPU (32 total). We used Adam with a base learning rate of 0.00125, weight decay of 0.00001, a 5-epoch cosine warmup and the configured decay milestones of 90 and 120. Section 4.2 of the paper reports a batch size of 16. This run follows the public training script.
+- **Runtime** — We adapted distributed training and data loading for PyTorch 2.1 and CUDA 11.8, with TF32 disabled.
+- **Evaluation** — We used ROI filtering, a confidence threshold of 0.2 and IoU 0.50. We extended the Car evaluator to include Big Vehicle and computed RopeScore from AP3D and the four similarity metrics. The retrained results use the Moderate column. The paper does not specify a difficulty column. [Full evaluation results](https://huggingface.co/JiaJinrang/MonoUNI/blob/main/scores.json)
 
 ## citation
 If you find MonoUNI useful in your research, please consider giving a star ⭐ and citing:
