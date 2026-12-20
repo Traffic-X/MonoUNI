@@ -103,7 +103,7 @@ We evaluated the released checkpoint on all 13,503 validation images and compare
 We used the training hyperparameters in [lib/config.yaml](lib/config.yaml) unchanged. Only file and directory paths changed in the configuration.
 
 - **Data and model** — Rope3D homologous split (31,506 training images), four classes, ImageNet-pretrained DLA-34 and 960 × 512 inputs.
-- **Training** — 150 epochs on 4 A100 GPUs with 8 images per GPU (32 total). We used Adam with a base learning rate of 0.00125, weight decay of 0.00001, a 5-epoch cosine warmup and the configured decay milestones of 90 and 120. Section 4.2 of the paper reports a batch size of 16. This run follows the public training script.
+- **Training** — 150 epochs on 4 A100 GPUs with 8 images per GPU. We used Adam with a base learning rate of 0.00125, weight decay of 0.00001, a 5-epoch cosine warmup and the configured decay milestones of 90 and 120. This run followed the public training script with a global batch size of 32.
 - **Runtime** — We adapted distributed training and data loading for PyTorch 2.1 and CUDA 11.8, with TF32 disabled.
 - **Evaluation** — We used ROI filtering, a confidence threshold of 0.2 and IoU 0.50. We extended the Car evaluator to include Big Vehicle and computed RopeScore from AP3D and the four similarity metrics. The retrained results use the Moderate column. The paper does not specify a difficulty column. [Full evaluation results](https://huggingface.co/JiaJinrang/MonoUNI/blob/main/scores.json)
 
