@@ -239,16 +239,15 @@ class Trainer(object):
             progress_bar.close()
         out_dir = os.path.join(self.cfg_train['out_dir'], 'EPOCH_' + str(self.epoch))
         self.save_results(results,out_dir)
-        # return 0
-        Car_res = eval.do_repo3d_eval(
+        return eval.do_repo3d_eval(
             self.logger,
             self.label_dir,
             os.path.join(out_dir, 'data'),
             self.calib_dir,
             self.de_norm_dir,
             self.eval_cls,
-            ap_mode=40)
-        return Car_res
+            ap_mode=40,
+            image_ids=results.keys())
            
                 
     def save_results(self, results, output_dir='./outputs'):

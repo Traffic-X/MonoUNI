@@ -1,4 +1,6 @@
 import io as sysio
+import json
+from pathlib import Path
 import time
 import math
 import numba
@@ -10,8 +12,7 @@ import sys
 from tqdm import tqdm
 import warnings
 from lib.eval_tools import roi_filter
-from lib.eval_tools import convert_Pedestrian_ry2GT_4cls
-from lib.eval_tools import run_eval_distance_v2x_ground_4categories
+from lib.eval_tools.rope_score import compute_scores
 
 warnings.filterwarnings('ignore')
 
@@ -370,7 +371,8 @@ def get_thresholds(scores: np.ndarray, num_gt, num_sample_pts=41):
 
 
 def clean_data(gt_anno, dt_anno, current_class, difficulty):
-    CLASS_NAMES = ['car','van','truck','bus','pedestrian','cyclist','motorcyclist', 'tricyclist']
+    CLASS_NAMES = ['car', 'van', 'truck', 'bus', 'pedestrian', 'cyclist',
+                   'motorcyclist', 'tricyclist', 'big_vehicle']
     MIN_HEIGHT = [40, 25, 25]
     MAX_OCCLUSION = [0, 1, 2]
     MAX_TRUNCATION = [0.15, 0.3, 0.5]
@@ -637,6 +639,7 @@ def compute_statistics_jit(overlaps,
 
 
 def get_split_parts(num, num_part):
+    num_part = min(num_part, num)
     same_part = num // num_part
     remain_num = num % num_part
     if remain_num == 0:
@@ -698,7 +701,7 @@ def fused_compute_statistics(overlaps,
 def calculate_iou_partly(gt_annos,
                          dt_annos,
                          metric,
-                         num_parts=50,
+                         num_parts=500,
                          z_axis=1,
                          z_center=1.0):
     """fast iou algorithm. this function can be used independently to
@@ -821,7 +824,7 @@ def eval_class_v3(gt_annos,
                   compute_aos=False,
                   z_axis=1,
                   z_center=1.0,
-                  num_parts=50):
+                  num_parts=500):
     """Kitti eval. support 2d/bev/3d/aos eval. support 0.5:0.05:0.95 coco AP.
     Args:
         gt_annos: dict, must from get_label_annos() in kitti_common.py
@@ -1102,8 +1105,10 @@ def get_official_eval_result(gt_annos,
         5: 'motorcyclist',
         6: 'tricyclist',
         7: 'pedestrian',
+        8: 'big_vehicle',
     }
-    # 'car','van','truck','bus','pedestrian','cyclist','motorcyclist', 'tricyclist'
+    # Use the truck/bus IoU thresholds for the combined Rope3D class.
+    min_overlaps = np.concatenate([min_overlaps, min_overlaps[:, :, 2:3]], axis=2)
     name_to_class = {v: n for n, v in class_to_name.items()}
     if not isinstance(current_classes, (list, tuple)):
         current_classes = [current_classes]
@@ -1266,19 +1271,31 @@ def get_coco_eval_result(gt_annos,
     }
 
 
-def eval_from_scrach(log_,gt_dir, det_dir, eval_cls_list=None, ap_mode=40):
+def vehicle_classes(requested):
+    # Older configurations also list pedestrian and cyclist.
+    vehicles = ('car', 'big_vehicle')
+    if requested is None:
+        return list(vehicles)
+    if isinstance(requested, str):
+        requested = [requested]
+    requested = [name.lower() for name in requested]
+    selected = [cls for cls in vehicles if cls in requested]
+    if not selected:
+        raise ValueError("Rope3D evaluation requires car or big_vehicle")
+    return selected
+
+
+def eval_from_scrach(log_, gt_dir, det_dir, eval_cls_list=None, ap_mode=40, names=None):
     global AP_mode
     AP_mode = ap_mode
+    classes = vehicle_classes(eval_cls_list)
+    if names is None:
+        names = sorted(p.name for p in Path(det_dir).glob('*.txt'))
+    if not names:
+        raise ValueError(f'No prediction files found in {det_dir}')
 
-    if eval_cls_list == None:
-        eval_cls_list = ['Car']
-
-    
-    all_f = sorted(os.listdir(det_dir))
-    cared_result = []
     all_gt, all_det = [], []
-    for i, f in enumerate(tqdm(all_f)):
-        f = f.strip()
+    for f in tqdm(names, desc='Loading annotations'):
         gt_f = np.loadtxt(os.path.join(gt_dir, f), dtype=str).reshape(-1, 15)
         det_f = np.loadtxt(os.path.join(det_dir, f), dtype=str).reshape(-1, 16)
 
@@ -1322,40 +1339,32 @@ def eval_from_scrach(log_,gt_dir, det_dir, eval_cls_list=None, ap_mode=40):
         all_gt.append(gt)
         all_det.append(det)
 
-    if AP_mode == 40:
-        print('-' * 40 + 'AP40 evaluation' + '-' * 40)
-    if AP_mode == 11:
-        print('-' * 40 + 'AP11 evaluation' + '-' * 40)
+    metrics = get_official_eval_result(all_gt, all_det, classes)['detail']
+    for cls, values in metrics.items():
+        log_.info(f'{cls} AP{ap_mode} {values}')
+    return metrics
 
-        # print('------------------evalute model: {}--------------------'.format(det_dir.split('/')[-3]))
-    print('------------------evalute model: {}--------------------'.format(det_dir.split('/')[-2]))
 
-    eval_cls_list_ = ['car']
-    for cls in eval_cls_list_:
-        print('*' * 20 + cls + '*' * 20)
-        res = get_official_eval_result(all_gt, all_det, cls, z_axis=1, z_center=1)
-        Car_res = res['detail'][cls]
-        for k in Car_res.keys():
-            print(k, Car_res[k])
-        # cared_result.append(Car_res['3d@0.50'][1])
-        log_.info(str(Car_res))
-        print('\n')
-    # log_.info(str(cared_result))
-    return Car_res
+def do_repo3d_eval(logger, label_dir, det_dir, calib_dir, de_norm_dir, eval_cls,
+                   ap_mode=40, image_ids=None):
+    det_dir = Path(det_dir)
+    filter_dir = det_dir.with_name(det_dir.name + '_filter')
+    # Both metrics must use the same images, even if a previous evaluation
+    # left extra files in the filtered directory.
+    if image_ids is None:
+        names = sorted(p.name for p in det_dir.glob('*.txt'))
+    else:
+        names = sorted(f'{image_id}.txt' for image_id in image_ids)
+    roi_filter.filter(det_dir, filter_dir, calib_dir, names)
+    metrics = eval_from_scrach(logger, label_dir, filter_dir, eval_cls, ap_mode, names)
+    scores = compute_scores(metrics, names, label_dir, filter_dir, calib_dir, de_norm_dir, ap_mode)
+    for cls in metrics:
+        result = scores[cls]
+        for key in ('AP3D', 'RopeScore'):
+            values = ['N/A' if v is None else f'{v:.2f}' for v in result[key]]
+            logger.info(f"{cls} {key} (Easy / Moderate / Hard) = {' / '.join(values)}")
 
-def do_repo3d_eval(logger,label_dir,det_dir,calib_dir,de_norm_dir,eval_cls,ap_mode=40):
-
-    filter_dir = det_dir+'_filter'
-    roi_filter.filter(det_dir,filter_dir,calib_dir)
-    # convert_Pedestrian_ry2GT_4cls.convert_ry2gt(filter_dir,label_dir)
-    # ped_dir = filter_dir+"_ped"
-    eval_from_scrach(logger,label_dir,filter_dir,eval_cls,ap_mode=40)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['car'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=filter_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['van'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['bus'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['truck'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['cyclist'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['motorcyclist'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['tricyclist'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-    # run_eval_distance_v2x_ground_4categories.evaluate_SurveillanceCamera(logger = logger, set_type=['pedestrian'],coarse_label_path=label_dir,iou_thresh=0.5,result_path=ped_dir,calib_dir=calib_dir,de_norm_dir=de_norm_dir)
-
+    for filename, data in [('metrics.json', metrics), ('scores.json', scores)]:
+        with (det_dir.parent / filename).open('w') as output:
+            json.dump(data, output, indent=2, allow_nan=False)
+    return scores

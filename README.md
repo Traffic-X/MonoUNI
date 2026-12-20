@@ -74,11 +74,18 @@ pip install torch==1.5.0 torchvision==0.6.0 numpy==1.23.5 numba==0.58.1 scikit-i
 ## Eval
 - [x] Rope3D dataset  
 
-    modify the 'root_dir' in config.yaml, use your own path to the downloaded 'Rope3D_data'  
-    modify the 'resume_model' in config.yaml (tester), use your own path to checkpoint
+    Set `dataset.root_dir` and `tester.resume_model` in [lib/config.yaml](lib/config.yaml). By default, the evaluator reports Car and Big Vehicle separately. To evaluate a single class, pass `--eval-classes`.
+
+    ~~~bash
+    bash eval.sh                             # Car and Big Vehicle
+    bash eval.sh --eval-classes big_vehicle  # Big Vehicle only
+    bash eval.sh --eval-classes car          # Car only
     ~~~
-    bash eval.sh
-    ~~~
+
+    Each run prints AP3D (R40) and RopeScore at IoU 0.50 for Easy, Moderate and Hard. It writes `scores.json` and the detailed AP results in `metrics.json` under `tester.out_dir` (default `output/rope3d_eval`). A new run in the same directory replaces both files.
+
+    RopeScore combines AP3D (80%) with the mean of ACS, AOS, AAS and AGS (20%), both expressed as percentages. The four similarities are computed once per class across matched detections. If there are no matches, RopeScore is reported as `N/A` (`null` in JSON).
+
 - [ ] DAIR-V2X-I dataset
 - [ ] KITTI dataset
 
@@ -105,7 +112,7 @@ We used the training hyperparameters in [lib/config.yaml](lib/config.yaml) uncha
 - **Data and model** — Rope3D homologous split (31,506 training images), four classes, ImageNet-pretrained DLA-34 and 960 × 512 inputs.
 - **Training** — 150 epochs on 4 A100 GPUs with 8 images per GPU. We used Adam with a base learning rate of 0.00125, weight decay of 0.00001, a 5-epoch cosine warmup and the configured decay milestones of 90 and 120. This run followed the public training script with a global batch size of 32.
 - **Runtime** — We adapted distributed training and data loading for PyTorch 2.1 and CUDA 11.8, with TF32 disabled.
-- **Evaluation** — We used ROI filtering, a confidence threshold of 0.2 and IoU 0.50. We extended the Car evaluator to include Big Vehicle and computed RopeScore from AP3D and the four similarity metrics. The retrained results use the Moderate column. The paper does not specify a difficulty column. [Full evaluation results](https://huggingface.co/JiaJinrang/MonoUNI/blob/main/scores.json)
+- **Evaluation** — We used ROI filtering, a confidence threshold of 0.2 and IoU 0.50. The retrained results use the Moderate column. The original [Rope3D paper](https://openaccess.thecvf.com/content/CVPR2022/papers/Ye_Rope3D_The_Roadside_Perception_Dataset_for_Autonomous_Driving_and_Monocular_CVPR_2022_paper.pdf#page=6) does not specify a difficulty column. [Full evaluation results](https://huggingface.co/JiaJinrang/MonoUNI/blob/main/scores.json)
 
 ## citation
 If you find MonoUNI useful in your research, please consider giving a star ⭐ and citing:

@@ -73,16 +73,15 @@ class Tester(object):
         out_dir = os.path.join(self.cfg['out_dir'])
         self.save_results(results,out_dir)
         progress_bar.close()
-        # return 0
-        Car_res = eval.do_repo3d_eval(
+        return eval.do_repo3d_eval(
             self.logger,
             self.label_dir,
             os.path.join(out_dir, 'data'),
             self.calib_dir,
             self.de_norm_dir,
             self.eval_cls,
-            ap_mode=40)
-        return Car_res
+            ap_mode=40,
+            image_ids=results.keys())
 
     def save_results(self, results, output_dir='./outputs'):
         output_dir = os.path.join(output_dir, 'data')

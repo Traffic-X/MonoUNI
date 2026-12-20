@@ -6,63 +6,37 @@
 File: roi_filter.py
 author: shumao, liyingying
 """
-import json
-import argparse
-import pdb
-import os
-import sys
-import cv2
+from pathlib import Path
+
 from PIL import Image
-import glob
-# import config4cls as config
 
-# parser = argparse.ArgumentParser(description = "convert parameters")
-# parser.add_argument("--txt_dir", required=True)
-# parser.add_argument("--output_dir", required=True)
-# args = parser.parse_args()
 
-# txt_path = args.txt_dir
-# output_dir = args.output_dir
-# calib_dir = config.intrinsic_dir
+def filter(txt_path, output_dir, calib_dir, files=None):
+    txt_path, output_dir = Path(txt_path), Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if files is None:
+        files = [p.name for p in txt_path.glob('*.txt')]
 
-def filter(txt_path,output_dir,calib_dir):
+    mask_dir = Path(__file__).parent / 'mask'
+    masks = {}
+    for name in files:
+        with (Path(calib_dir) / name).open() as calibration:
+            focal_length = calibration.readline().split()[1]
+        if focal_length not in masks:
+            path = next(mask_dir.glob(focal_length + '*.jpg'), None)
+            if path is None:
+                raise FileNotFoundError(f'No ROI mask for {name} (focal length {focal_length})')
+            with Image.open(path) as image:
+                masks[focal_length] = image.copy()
+        mask = masks[focal_length]
 
-    if not os.path.exists(output_dir):
-        os.makedirs(output_dir)
-    print("outputdir:", output_dir) 
-    print('doing roi filter ...')
-    files = os.listdir(txt_path)
-    for f in files:
-        calib_path = os.path.join(calib_dir, f)
-        calib = open(calib_path).readlines()[0].split(' ')[1]
-        
-        img_mask_path = glob.glob("./lib/eval_tools/mask/" + calib + '*.jpg')[0]
-        
-        img_mask = Image.open(img_mask_path)
-        part = f.split('_')
-        output_path = os.path.join(output_dir, f)
-        fh1 = open(os.path.join(txt_path, f), "r")
-
-        file = open(output_path, 'w')
-        file.close()
-
-        for line in fh1:
-            line = line.replace("\n", "")
-            if line.replace(' ', '') == '':
-                continue
-            splitLine = line.split(" ")
-    
-            xmin = float(splitLine[4])
-            ymin = float(splitLine[5])
-            xmax = float(splitLine[6])
-            ymax = float(splitLine[7])
-            center_x = int((xmin+xmax) / 2)
-            center_y = int((ymin+ymax) / 2)
-        
-            if center_x >= img_mask.width or center_y >= img_mask.height or center_y < 200:
-                continue
-            if img_mask.getpixel((center_x, center_y)) == (255, 255, 255):
-                with open(output_path, 'a') as fp:
-                    fp.write("{}\n".format(line))
-    print('Done')
-
+        with (txt_path / name).open() as source, (output_dir / name).open('w') as target:
+            for line in source:
+                if not line.strip():
+                    continue
+                xmin, ymin, xmax, ymax = map(float, line.split()[4:8])
+                x, y = int((xmin + xmax) / 2), int((ymin + ymax) / 2)
+                if x >= mask.width or y >= mask.height or y < 200:
+                    continue
+                if mask.getpixel((x, y)) == (255, 255, 255):
+                    target.write(line)

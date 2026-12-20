@@ -46,6 +46,9 @@ def main_worker(local_rank, nprocs, args):
     assert (os.path.exists(args.config))
     cfg = yaml.load(open(args.config, 'r'), Loader=yaml.Loader)
     
+    if args.eval_classes is not None:
+        cfg['dataset']['eval_cls'] = args.eval_classes
+
     import shutil
     if not args.evaluate and local_rank==0:
         if os.path.exists(os.path.join(cfg['trainer']['log_dir'], 'lib/')):
@@ -127,6 +130,8 @@ def main_worker(local_rank, nprocs, args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='implementation of GUPNet')
     parser.add_argument('-e', '--evaluate', dest='evaluate',action='store_true',help='evaluate model on validation set')
+    parser.add_argument('--eval-classes', nargs='+', choices=['car', 'big_vehicle'],
+                        help='Vehicle classes to score (defaults to dataset.eval_cls)')
     parser.add_argument('--config', type=str, default = 'lib/config.yaml')
     parser.add_argument('--seed',default=None,type=int, help='seed for initializing training. ')
     parser.add_argument('--local_rank',default=0,type=int,help='node rank for distributed training')
