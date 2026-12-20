@@ -42,7 +42,7 @@ pip install torch==1.5.0 torchvision==0.6.0 numpy==1.23.5 numba==0.58.1 scikit-i
 ~~~
 
 ## Dataset
-- [x] Download the official Rope3D dataset from [**Here**](https://pan.baidu.com/s/1Tt014qMNcDxAMCkEWH_EZQ?pwd=d1yd).  
+- [x] Download the official Rope3D dataset from [**Baidu Netdisk**](https://pan.baidu.com/s/1Tt014qMNcDxAMCkEWH_EZQ?pwd=d1yd) or [**Hugging Face**](https://huggingface.co/datasets/JiaJinrang/MonoUNI/resolve/main/Rope3D_data.tar.gz).
     ~~~
     tar -zxvf Rope3D_data.tar.gz
     ~~~
