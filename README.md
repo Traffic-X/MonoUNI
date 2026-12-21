@@ -74,7 +74,7 @@ pip install torch==1.5.0 torchvision==0.6.0 numpy==1.23.5 numba==0.58.1 scikit-i
 ## Eval
 - [x] Rope3D dataset  
 
-    Set `dataset.root_dir` and `tester.resume_model` in [lib/config.yaml](lib/config.yaml). By default, the evaluator reports Car and Big Vehicle separately. To evaluate a single class, pass `--eval-classes`.
+    [Download the checkpoint and configuration together](#weight). Set `dataset.root_dir` and `tester.resume_model` in [lib/config.yaml](lib/config.yaml), or use the downloaded configuration with `--config` as shown below. By default, the evaluator reports Car and Big Vehicle separately. To evaluate a single class, pass `--eval-classes`.
 
     ~~~bash
     bash eval.sh                             # Car and Big Vehicle
@@ -92,7 +92,21 @@ pip install torch==1.5.0 torchvision==0.6.0 numpy==1.23.5 numba==0.58.1 scikit-i
 ## Weight
 ~~Download the checkpoint (Rope3D) from [**here**](https://pan.baidu.com/s/13H8CJzwuDISGR4q6MRg3sg?pwd=g86j)~~ (link expired)
 
-Download the [retrained Rope3D checkpoint (epoch 150)](https://huggingface.co/JiaJinrang/MonoUNI/resolve/main/monouni_rope3d_retrained_epoch_150.pth) from [Hugging Face](https://huggingface.co/JiaJinrang/MonoUNI).
+**Recommended** — Download the retrained Rope3D checkpoint (epoch 150) and its original configuration together from [Hugging Face](https://huggingface.co/JiaJinrang/MonoUNI). From the repository root, run
+
+```bash
+bash download_weights.sh
+```
+
+The [script](download_weights.sh) uses `curl` and verifies both files with SHA-256. It saves them in `checkpoints/`, skips verified files and leaves `lib/config.yaml` untouched. To choose a different directory, run `bash download_weights.sh /path/to/weights`.
+
+To evaluate with the downloaded settings, copy `checkpoints/config.yaml` to `checkpoints/eval.yaml`. In that copy, set `dataset.root_dir` to your extracted `Rope3D_data` directory and `tester.resume_model` to `checkpoints/monouni_rope3d_retrained_epoch_150.pth`. Then run
+
+```bash
+bash eval.sh --config checkpoints/eval.yaml
+```
+
+For manual downloads, get both the [checkpoint](https://huggingface.co/JiaJinrang/MonoUNI/resolve/main/monouni_rope3d_retrained_epoch_150.pth) and [config.yaml](https://huggingface.co/JiaJinrang/MonoUNI/resolve/main/config.yaml). [SHA-256 checksums](https://huggingface.co/JiaJinrang/MonoUNI/resolve/main/SHA256SUMS) are available for both files.
 
 ### Rope3D validation results
 
